@@ -5,6 +5,7 @@ import 'package:superhut/pages/Electricitybill/electricity_page.dart';
 import 'package:superhut/pages/ExamSchedule/exam_schedule_page.dart';
 import 'package:superhut/pages/drink/view/view.dart';
 import 'package:superhut/pages/freeroom/building.dart';
+import 'package:superhut/pages/health/health_score_page.dart';
 import 'package:superhut/pages/hutpages/hutmain.dart';
 import 'package:superhut/pages/water/view.dart';
 
@@ -92,6 +93,14 @@ class _FunctionPageState extends State<FunctionPage> {
           icon: Ionicons.phone_portrait_outline,
           accent: Color(0xFFCC6D2C),
           page: HutMainPage(),
+        ),
+        _FunctionFeature(
+          id: 'health_score',
+          title: '体测查询',
+          icon: Ionicons.fitness_outline,
+          accent: Color(0xFF0E8C86),
+          page: HealthScorePage(),
+          requiresJwxtToken: true,
         ),
       ]);
 
