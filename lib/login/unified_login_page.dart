@@ -331,6 +331,35 @@ class _UnifiedLoginPageState extends State<UnifiedLoginPage> {
     }
   }
 
+  /// 切换登录方式时把账号同步过去。
+  ///
+  /// 密码登录的学号/手机号与验证码登录的手机号是同一个账号，用户在其中一处
+  /// 输入后切到另一处不应重新输入。目标输入框已有内容时保留用户已输入的值，
+  /// 不被覆盖；同步只改内存中的输入框，不写凭据存储也不触发请求。
+  void _syncAccountAcrossModes(_UnifiedLoginMode previousMode) {
+    if (previousMode == _mode) {
+      return;
+    }
+    final TextEditingController source =
+        previousMode == _UnifiedLoginMode.password
+            ? _userNoController
+            : _mobileController;
+    final TextEditingController target =
+        _mode == _UnifiedLoginMode.password
+            ? _userNoController
+            : _mobileController;
+    if (target.text.isNotEmpty || source.text.isEmpty) {
+      return;
+    }
+    target.text = source.text;
+  }
+
+  void _switchMode(_UnifiedLoginMode mode) {
+    final previousMode = _mode;
+    setState(() => _mode = mode);
+    _syncAccountAcrossModes(previousMode);
+  }
+
   Widget _buildModeSwitch() {
     if (!_smsModeEnabled) {
       return const SizedBox.shrink();
@@ -355,7 +384,7 @@ class _UnifiedLoginPageState extends State<UnifiedLoginPage> {
                 ? null
                 : (selection) {
                   _clearInlineFeedback();
-                  setState(() => _mode = selection.first);
+                  _switchMode(selection.first);
                 },
       ),
     );
@@ -507,7 +536,7 @@ class _UnifiedLoginPageState extends State<UnifiedLoginPage> {
                 : '需要二次验证，请使用验证码登录',
             AppSnackBarType.warning,
           );
-          setState(() => _mode = _UnifiedLoginMode.sms);
+          _switchMode(_UnifiedLoginMode.sms);
           return;
         }
         if (!detailed.success) {
@@ -599,85 +628,76 @@ class _UnifiedLoginPageState extends State<UnifiedLoginPage> {
     }
   }
 
-  Widget _buildPasswordFields(ThemeData theme) {
+  Widget _buildPasswordFields() {
     return Column(
       children: [
-        TextField(
-          keyboardType: TextInputType.number,
-          style: theme.textTheme.titleMedium,
-          maxLength: 13,
-          decoration: const InputDecoration(
-            hintText: '学号 / 手机号',
-            counterText: '',
-            prefixIcon: Icon(Icons.person_outline_rounded),
-          ),
+        _LoginTextField(
           controller: _userNoController,
+          keyboardType: TextInputType.number,
+          maxLength: 13,
+          hintText: '学号 / 手机号',
+          prefixIcon: const Icon(Icons.person_outline_rounded),
         ),
         const SizedBox(height: 12),
-        TextField(
-          style: theme.textTheme.titleMedium,
-          maxLength: 40,
-          decoration: const InputDecoration(
-            hintText: '密码',
-            counterText: '',
-            prefixIcon: Icon(Icons.lock_outline_rounded),
-          ),
+        _LoginTextField(
           controller: _pwdController,
+          maxLength: 40,
+          hintText: '密码',
+          prefixIcon: const Icon(Icons.lock_outline_rounded),
           obscureText: true,
         ),
       ],
     );
   }
 
-  Widget _buildLoginFields(ThemeData theme) {
+  Widget _buildLoginFields() {
     if (_mode == _UnifiedLoginMode.password) {
       return Column(
-        children: [_buildPasswordFields(theme), _buildInlineHint()],
+        children: [_buildPasswordFields(), _buildInlineHint()],
       );
     }
     final hint = _buildInlineHint();
     if (_smsStep == _SmsStep.phone) {
-      return Column(children: [_buildMobileField(theme), hint]);
+      return Column(children: [_buildMobileField(), hint]);
     }
-    return Column(children: [_buildSentRow(), _buildCodeField(theme), hint]);
+    return Column(children: [_buildSentRow(), _buildCodeField(), hint]);
   }
 
-  Widget _buildMobileField(ThemeData theme) {
-    return TextField(
-      keyboardType: TextInputType.phone,
-      style: theme.textTheme.titleMedium,
-      maxLength: 13,
-      decoration: const InputDecoration(
-        hintText: '手机号',
-        counterText: '',
-        prefixIcon: Icon(Icons.phone_iphone_rounded),
-      ),
+  Widget _buildMobileField() {
+    return _LoginTextField(
       controller: _mobileController,
+      keyboardType: TextInputType.phone,
+      maxLength: 13,
+      hintText: '手机号',
+      prefixIcon: const Icon(Icons.phone_iphone_rounded),
       onChanged: (_) {
         _mobilePrefillDone = true;
       },
     );
   }
 
-  Widget _buildCodeField(ThemeData theme) {
+  Widget _buildCodeField() {
     final remaining = _smsCommand.remainingSeconds;
     final canRequest = remaining <= 0 && !_isLoading;
-    return TextField(
+    // 右侧已有倒计时/「获取验证码」按钮，清除按钮嵌在它的左边，互不重叠。
+    return _LoginTextField(
       key: _smsCodeFieldKey,
+      controller: _smsCodeController,
       focusNode: _smsCodeFocusNode,
       keyboardType: TextInputType.number,
-      style: theme.textTheme.titleMedium,
       maxLength: 8,
-      decoration: InputDecoration(
-        hintText: '验证码',
-        counterText: '',
-        prefixIcon: const Icon(Icons.sms_outlined),
-        suffixIcon: TextButton(
-          onPressed: canRequest ? () => unawaited(_requestSmsCode()) : null,
-          child: Text(remaining > 0 ? '${remaining}s' : '获取验证码'),
-        ),
+      hintText: '验证码',
+      prefixIcon: const Icon(Icons.sms_outlined),
+      suffixIcon: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ClearButton(controller: _smsCodeController),
+          TextButton(
+            onPressed: canRequest ? () => unawaited(_requestSmsCode()) : null,
+            child: Text(remaining > 0 ? '${remaining}s' : '获取验证码'),
+          ),
+        ],
       ),
-      controller: _smsCodeController,
     );
   }
 
@@ -803,7 +823,7 @@ class _UnifiedLoginPageState extends State<UnifiedLoginPage> {
                         children: [
                           _buildModeSwitch(),
                           const SizedBox(height: 18),
-                          _buildLoginFields(theme),
+                          _buildLoginFields(),
                           const SizedBox(height: 18),
                           ValueListenableBuilder<bool>(
                             valueListenable: _isLoadingNotifier,
@@ -857,6 +877,114 @@ class _UnifiedLoginPageState extends State<UnifiedLoginPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 登录页输入框：统一样式 + 右侧清除按钮。
+///
+/// 清除按钮的显隐取决于当前输入内容，而账号回填、模式同步和清除都会在外部
+/// 直接改 `controller.text`（不会触发 onChange），所以这里自己监听控制器，
+/// 保证无论内容怎么变按钮都能同步显示/隐藏。
+class _LoginTextField extends StatefulWidget {
+  const _LoginTextField({
+    super.key,
+    required this.controller,
+    this.hintText,
+    this.keyboardType,
+    this.maxLength,
+    this.prefixIcon,
+    this.suffixIcon,
+    this.focusNode,
+    this.obscureText = false,
+    this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String? hintText;
+  final TextInputType? keyboardType;
+  final int? maxLength;
+  final Icon? prefixIcon;
+  final Widget? suffixIcon;
+  final FocusNode? focusNode;
+  final bool obscureText;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<_LoginTextField> createState() => _LoginTextFieldState();
+}
+
+class _LoginTextFieldState extends State<_LoginTextField> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final clearButton = _ClearButton(controller: widget.controller);
+    // 调用方自带右侧控件（验证码的倒计时按钮）时，清除按钮排在它左边。
+    final suffixIcon =
+        widget.suffixIcon == null
+            ? clearButton
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+              clearButton,
+              widget.suffixIcon!,
+            ]);
+    return TextField(
+      controller: widget.controller,
+      focusNode: widget.focusNode,
+      keyboardType: widget.keyboardType,
+      style: theme.textTheme.titleMedium,
+      maxLength: widget.maxLength,
+      obscureText: widget.obscureText,
+      onChanged: widget.onChanged,
+      decoration: InputDecoration(
+        hintText: widget.hintText,
+        counterText: '',
+        prefixIcon: widget.prefixIcon,
+        suffixIcon: suffixIcon,
+      ),
+    );
+  }
+}
+
+/// 输入框清除按钮（叉号）：有内容才显示，点击清空该输入框。
+///
+/// 从主题取色（[onSurfaceVariant]，与登录页其余次要文字一致），深浅色都正常。
+/// 清空只影响当前输入框内容，不清已保存凭据。
+class _ClearButton extends StatelessWidget {
+  const _ClearButton({required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (controller.text.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final colorScheme = Theme.of(context).colorScheme;
+    return IconButton(
+      icon: const Icon(Icons.close_rounded),
+      color: colorScheme.onSurfaceVariant,
+      splashRadius: 18,
+      visualDensity: VisualDensity.compact,
+      tooltip: '清除',
+      onPressed: controller.clear,
     );
   }
 }
