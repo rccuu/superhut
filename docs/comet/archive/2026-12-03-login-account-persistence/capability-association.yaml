@@ -1,0 +1,13 @@
+schema: comet.capability-association.v1
+status: explicit
+workflow: native
+capability: unified-login
+current_spec: docs/comet/specs/unified-login/spec.md
+current_hash: 6c6450ae2bafa4dbd59340c4b6d6db613ba533d2b6fcedab985614a920f989cb
+confidence: high
+query: 我们的这个项目现在的登录页面，我们是否可以在账号密码的登录页面加一个保存账号密码？然后账号页面输入好了我们的手机号的时候，切换到验证码的时候我们的账号会自动同步过去，不用重新输入一次，然后我们的输入框的右边要有一个叉号，ui符合我们耑主题，点击就删掉该行内容，登录失效的时候，账号默认填会进去，密码就是取决于当时是否开启了记住密码
+reason: 用户显式指定能力，已直接核对当前总 Spec 路径。
+historical_sources: []
+evidence:
+  - source: docs/comet/specs/unified-login/spec.md
+    kind: native-spec

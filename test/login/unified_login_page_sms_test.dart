@@ -57,6 +57,103 @@ void main() {
     },
   );
 
+  testWidgets('prefilled mobile shows the clear button', (tester) async {
+    SharedPreferences.setMockInitialValues({'hutMobile': '13800138000'});
+
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pumpAndSettle();
+
+    // 回填是在外部改 controller.text 的，不走 onChange
+    final mobileField = tester.widget<TextField>(find.byType(TextField));
+    expect(mobileField.controller?.text, '13800138000');
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+  });
+
+  testWidgets('sms code clear button coexists with the countdown button', (
+    tester,
+  ) async {
+    final smsCommand = HutSmsLoginCommand(
+      smsInit: () async => const HutAuthResult(success: true, nonce: 'n'),
+      smsSend: ({required mobile, required nonce}) async {
+        return const HutAuthResult(success: true);
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: UnifiedLoginPage(smsCommand: smsCommand)),
+    );
+    await tester.pump();
+
+    // 手机号框的清除按钮
+    await tester.enterText(find.byType(TextField), '13800138000');
+    await tester.pump();
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '获取验证码'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump();
+
+    // 两步展开：只剩验证码框，倒计时按钮在位
+    expect(find.text('已发送到 138****8000'), findsOneWidget);
+    expect(find.text('更换号码'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '60s'), findsOneWidget);
+    // 空验证码：没有清除按钮
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump();
+
+    // 清除按钮与倒计时按钮同时在位，不重叠不溢出
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '60s'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+
+    final codeField = tester.widget<TextField>(find.byType(TextField));
+    expect(codeField.controller?.text, isEmpty);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    expect(find.widgetWithText(TextButton, '60s'), findsOneWidget);
+    smsCommand.dispose();
+  });
+
+  testWidgets('clearing the code keeps the sms session and countdown', (
+    tester,
+  ) async {
+    final smsCommand = HutSmsLoginCommand(
+      smsInit: () async => const HutAuthResult(success: true, nonce: 'n'),
+      smsSend: ({required mobile, required nonce}) async {
+        return const HutAuthResult(success: true);
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: UnifiedLoginPage(smsCommand: smsCommand)),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '13800138000');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '获取验证码'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump();
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+
+    // 清除验证码不应放弃已绑定的短信会话
+    expect(smsCommand.activeNonce, isNotNull);
+    expect(smsCommand.boundMobile, '13800138000');
+    smsCommand.dispose();
+  });
+
   testWidgets('SMS login success loads JWXT credentials and finishes login', (
     tester,
   ) async {

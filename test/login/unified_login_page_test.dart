@@ -400,4 +400,131 @@ void main() {
     await tester.pump();
     expect(find.byType(TextField), findsOneWidget);
   });
+
+  testWidgets('account typed in password mode carries over to sms mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pump();
+    await switchToPassword(tester);
+
+    await tester.enterText(find.byType(TextField).first, '13800138000');
+    await tester.pump();
+
+    await tester.tap(find.text('验证码登录'));
+    await tester.pump();
+
+    final mobileField = tester.widget<TextField>(find.byType(TextField));
+    expect(mobileField.controller?.text, '13800138000');
+  });
+
+  testWidgets('account typed in sms mode carries over to password mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '20260001');
+    await tester.pump();
+
+    await switchToPassword(tester);
+
+    final usernameField = tester.widget<TextField>(
+      find.byType(TextField).first,
+    );
+    expect(usernameField.controller?.text, '20260001');
+  });
+
+  testWidgets('manually typed account in target mode is not overwritten', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pump();
+
+    // 验证码模式先输一个号
+    await tester.enterText(find.byType(TextField), '13800138000');
+    await tester.pump();
+
+    await switchToPassword(tester);
+    await tester.enterText(find.byType(TextField).first, '20260001');
+    await tester.pump();
+
+    await tester.tap(find.text('验证码登录'));
+    await tester.pump();
+
+    // 密码模式里已手动输入的账号不被覆盖
+    final mobileField = tester.widget<TextField>(find.byType(TextField));
+    expect(mobileField.controller?.text, '13800138000');
+  });
+
+  testWidgets('clear button appears with content and clears the field', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pump();
+    await switchToPassword(tester);
+
+    final usernameField = find.byType(TextField).first;
+
+    // 空内容：没有叉号
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+
+    await tester.enterText(usernameField, '20260001');
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+
+    final field = tester.widget<TextField>(usernameField);
+    expect(field.controller?.text, isEmpty);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+  });
+
+  testWidgets('clear button hides again after clearing the content', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pump();
+    await switchToPassword(tester);
+
+    final usernameField = find.byType(TextField).first;
+    final passwordField = find.byType(TextField).last;
+
+    await tester.enterText(usernameField, '20260001');
+    await tester.enterText(passwordField, 'secret-pass');
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close_rounded), findsNWidgets(2));
+
+    // 只清学号，密码里的叉号仍在
+    await tester.tap(find.byIcon(Icons.close_rounded).first);
+    await tester.pump();
+
+    expect(tester.widget<TextField>(usernameField).controller?.text, isEmpty);
+    expect(tester.widget<TextField>(passwordField).controller?.text, 'secret-pass');
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+  });
+
+  testWidgets('clear button color comes from the current theme', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: UnifiedLoginPage()));
+    await tester.pump();
+    await switchToPassword(tester);
+
+    await tester.enterText(find.byType(TextField).first, '20260001');
+    await tester.pump();
+
+    final clearButton = tester.widget<IconButton>(
+      find.ancestor(
+        of: find.byIcon(Icons.close_rounded),
+        matching: find.byType(IconButton),
+      ),
+    );
+    final expected = Theme.of(
+      tester.element(find.byType(UnifiedLoginPage)),
+    ).colorScheme.onSurfaceVariant;
+    expect(clearButton.color, expected);
+  });
 }
